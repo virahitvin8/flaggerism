@@ -10,6 +10,8 @@ Use Node.js 22 or later. Run `npm ci`, then `npm run dev`. Open the local URL pr
 
 For AI-assisted revision, install Ollama on the same computer, download a model (for example `ollama pull llama3.2`), and start Ollama. The app uses a local model endpoint. Model downloads and inference require device resources. Native mobile and hosted web AI availability depends on access to a compatible local runtime.
 
+When using the hosted web app or desktop wrapper, Ollama may require the corresponding application origin in its `OLLAMA_ORIGINS` environment setting. For this GitHub deployment, allow `https://virahitvin8.github.io`; for Electron, allow `app://flaggerism`. Restart Ollama after changing the setting. Keep Ollama bound to the local loopback address (`127.0.0.1`) and include only origins you deliberately trust. The mobile runtime does not currently ship with a bundled language model.
+
 Document extraction supports TXT, Markdown, DOCX, PDF, PPTX and XLSX. Original document visual layouts are not preserved by text extraction, and scanned PDFs require OCR. Similarity checks compare against provided references only. They cannot predict external checker results.
 
 ## Product shape
