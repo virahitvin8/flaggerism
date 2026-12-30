@@ -1,0 +1,41 @@
+name: Collect preview assets
+on:
+  workflow_run:
+    workflows: ['Release', 'Mobile builds', 'Desktop builds']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Completed native build run ID'
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'workflow_dispatch' || github.event.workflow_run.event == 'push'))
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: ${{ inputs.run_id || github.event.workflow_run.id }}
+    steps:
+      - name: Attach completed native assets to matching releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          mkdir -p artifacts
+          gh run download "$BUILD_RUN" --dir artifacts || exit 0
+          while IFS= read -r -d '' asset; do
+            name=$(basename "$asset")
+            if [[ "$name" =~ ^Flaggerism-([0-9]+\.[0-9]+\.[0-9]+)-[A-Za-z0-9._-]+\.(exe|AppImage|dmg|zip|apk)$ ]]; then
+              version="v${BASH_REMATCH[1]}"
+              if gh release view "$version" --json assets --jq '.assets[].name' > current-assets.txt; then
+                if ! grep -Fxq "$name" current-assets.txt; then
+                  gh release upload "$version" "$asset"
+                fi
+              fi
+            fi
+          done < <(find artifacts -type f -print0)
