@@ -1,0 +1,16 @@
+name: Setup project
+description: Install project dependencies using Node 22
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Install dependencies
+      shell: bash
+      run: |
+        if [ -f package-lock.json ]; then
+          npm ci
+        else
+          npm install --no-package-lock
+        fi

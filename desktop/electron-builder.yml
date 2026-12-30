@@ -1,0 +1,25 @@
+appId: com.flaggerism.app
+productName: Flaggerism
+extraMetadata:
+  main: desktop/main.cjs
+directories:
+  output: release/desktop
+files:
+  - dist/**/*
+  - desktop/main.cjs
+  - package.json
+asar: true
+artifactName: Flaggerism-${version}-${os}-${arch}.${ext}
+win:
+  target: nsis
+mac:
+  target:
+    - dmg
+    - zip
+  category: public.app-category.productivity
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+linux:
+  target: AppImage
+  category: Office

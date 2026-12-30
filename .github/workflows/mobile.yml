@@ -1,0 +1,67 @@
+name: Mobile builds
+on:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-project
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: npm run check
+      - run: npm run build
+      - name: Create and sync native project
+        run: |
+          if [ ! -d android ]; then npx --no-install cap add android; fi
+          npx --no-install cap sync android
+          node .github/scripts/android-version.mjs
+      - name: Assemble debug APK
+        working-directory: android
+        run: bash ./gradlew --no-daemon assembleDebug
+      - name: Stage APK
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p release/mobile
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release/mobile/Flaggerism-$version-android-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release/mobile/*.apk
+          if-no-files-found: error
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-project
+      - run: xcodebuild -version
+      - run: pod --version
+      - run: npm run check
+      - run: npm run build
+      - name: Create and sync native project
+        run: |
+          if [ ! -d ios ]; then npx --no-install cap add ios; fi
+          npx --no-install cap sync ios
+      - name: Build unsigned iOS application
+        run: |
+          version=$(node -p "require('./package.json').version")
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/flaggerism-ios" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build
+          mkdir -p release/mobile
+          ditto -c -k --keepParent "$RUNNER_TEMP/flaggerism-ios/Build/Products/Release-iphoneos/App.app" \
+            "release/mobile/Flaggerism-$version-ios-unsigned.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned
+          path: release/mobile/*.zip
+          if-no-files-found: error

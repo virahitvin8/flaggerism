@@ -1,0 +1,14 @@
+node_modules/
+dist/
+release/
+out/
+.env
+.env.*
+*.log
+*.jks
+*.p12
+*.mobileprovision
+android/
+ios/
+Untitled 1.odt
+src-tauri/
