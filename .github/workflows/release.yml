@@ -2,6 +2,7 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -25,8 +26,25 @@ jobs:
   mobile:
     needs: validate
     uses: ./.github/workflows/mobile.yml
+  web:
+    needs: validate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-project
+      - run: npm run check
+      - run: npm run build
+      - name: Archive web bundle
+        run: |
+          mkdir -p release/web
+          (cd dist && zip -qr "../release/web/Flaggerism-${GITHUB_REF_NAME#v}-web.zip" .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-bundle
+          path: release/web/*.zip
+          if-no-files-found: error
   release:
-    needs: [desktop, mobile]
+    needs: [desktop, mobile, web]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -40,8 +58,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          for asset in "Flaggerism-$version-win-x64.exe" "Flaggerism-$version-mac-x64.dmg" \
+            "Flaggerism-$version-mac-x64.zip" "Flaggerism-$version-mac-arm64.dmg" \
+            "Flaggerism-$version-mac-arm64.zip" "Flaggerism-$version-android-debug.apk" \
+            "Flaggerism-$version-ios-unsigned.zip" "Flaggerism-$version-web.zip" latest.yml latest-linux.yml; do
+            test -s "release-assets/$asset" || { echo "Missing $asset" >&2; exit 1; }
+          done
+          compgen -G "release-assets/Flaggerism-$version-linux-*.AppImage" >/dev/null
           if ! gh release view "$GITHUB_REF_NAME" --json isDraft > release-state.json; then
-            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "Flaggerism $GITHUB_REF_NAME"
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --prerelease --generate-notes --title "Flaggerism $GITHUB_REF_NAME"
           elif ! jq -e '.isDraft' release-state.json > /dev/null; then
             echo 'Release already published; refusing to replace its assets.' >&2
             exit 1

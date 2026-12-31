@@ -1,6 +1,6 @@
 {
   "name": "flaggerism",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "main": "desktop/main.cjs",
@@ -15,6 +15,7 @@
     "mobile:sync": "npm run build && cap sync"
   },
   "dependencies": {
+    "electron-updater": "6.8.11",
     "@capacitor/core": "^7.0.0",
     "@capacitor/android": "^7.0.0",
     "@capacitor/ios": "^7.0.0",
@@ -24,6 +25,9 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@huggingface/transformers": "3.8.1",
+    "docx": "9.23.0",
+    "jspdf": "4.2.1",
     "vite": "^6.0.0",
     "@capacitor/cli": "^7.0.0",
     "electron": "^36.0.0",

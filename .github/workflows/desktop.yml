@@ -19,7 +19,8 @@ jobs:
           - runner: macos-15-intel
             platform: mac
             arch: x64
-          - runner: macos-15
+          # Cross-package Apple Silicon on the Intel pool to avoid arm64 runner queue contention.
+          - runner: macos-15-intel
             platform: mac
             arch: arm64
     runs-on: ${{ matrix.runner }}
@@ -32,6 +33,24 @@ jobs:
       - run: npm run build
       - name: Build desktop package
         run: npx --no-install electron-builder --config desktop/electron-builder.yml --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+      - name: Validate macOS executable architecture
+        if: matrix.platform == 'mac'
+        shell: bash
+        run: |
+          app=$(find release/desktop -path '*/Flaggerism.app/Contents/MacOS/Flaggerism' -print -quit)
+          test -n "$app"
+          expected=${{ matrix.arch }}
+          if [ "$expected" = x64 ]; then expected=x86_64; fi
+          lipo -verify_arch "$expected" "$app"
+      - name: Verify update metadata
+        if: matrix.platform != 'mac'
+        shell: bash
+        run: |
+          if [ "${{ matrix.platform }}" = win ]; then
+            test -s release/desktop/latest.yml
+          else
+            test -s release/desktop/latest-linux.yml
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
@@ -40,4 +59,7 @@ jobs:
             release/desktop/*.AppImage
             release/desktop/*.dmg
             release/desktop/*.zip
+            release/desktop/*.blockmap
+            release/desktop/latest.yml
+            release/desktop/latest-linux.yml
           if-no-files-found: error

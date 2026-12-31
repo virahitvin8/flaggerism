@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="48" fill="#2276df"/><path fill="#fff" d="M51 43h89v22H74v23h53v21H74v40H51z"/><path d="m122 129 10 10 23-27" fill="none" stroke="#b8e5ff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Flaggerism">
+  <defs>
+    <linearGradient id="field" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#102a4b"/>
+      <stop offset="1" stop-color="#1769b3"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#b9f2f0"/>
+      <stop offset="1" stop-color="#48c9d9"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#field)"/>
+  <path d="M108 360V165c0-16 13-29 29-29h225l-53 60H174v52h105l-53 59h-52v53l-33 28z" fill="#f8fcff"/>
+  <path d="m234 354 43-49 36 31 83-93v78l-79 87z" fill="url(#ribbon)"/>
+</svg>

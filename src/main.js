@@ -1,6 +1,8 @@
 import './styles.css';
 import { importDocument } from './documents.js';
 import { profileStyle, similarityReport, rewriteDocument } from './engine.js';
+import { interviewQuestion, startDictation } from './interview.js';
+import { createExport } from './exports.js';
 
 const storageKey = 'flaggerism.workspace.v1';
 const modes = [
@@ -8,10 +10,11 @@ const modes = [
   ['Academic Clarity', 'Formal, readable, and well structured'],
   ['Alternative Rephrase', 'Explore a different way to express your ideas'],
 ];
+const questionCount = 3;
 const accepted = '.docx,.pdf,.txt,.md,.pptx,.xlsx';
 const defaults = {
   name: '', original: '', output: '', resultMode: '', resultModel: '', resultWarnings: [],
-  mode: 'My Style', model: '', sample: '', profile: null, refs: [], warnings: [],
+  mode: 'My Style', sample: '', profile: null, answers: [], answerDraft: '', draft: '', exportFormat: 'txt', refs: [], warnings: [],
 };
 let storageAvailable = true;
 
@@ -20,11 +23,14 @@ function restore() {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (saved && typeof saved === 'object') {
       const restored = { ...defaults };
-      for (const key of ['name', 'original', 'output', 'resultMode', 'resultModel', 'model', 'sample']) {
+      for (const key of ['name', 'original', 'output', 'resultMode', 'resultModel', 'sample', 'answerDraft', 'draft']) {
         if (typeof saved[key] === 'string') restored[key] = saved[key];
       }
+      if (typeof saved.draft !== 'string') restored.draft = restored.original;
+      if (['txt', 'docx', 'pdf'].includes(saved.exportFormat)) restored.exportFormat = saved.exportFormat;
       if (modes.some(([mode]) => mode === saved.mode)) restored.mode = saved.mode;
-      if (saved.profile && typeof saved.profile === 'object') restored.profile = saved.profile;
+      if (saved.profile && typeof saved.profile === 'object' && saved.profile.wordCount > 0) restored.profile = saved.profile;
+      if (Array.isArray(saved.answers)) restored.answers = saved.answers.filter(answer => typeof answer === 'string' && answer.trim()).slice(0, restored.profile ? questionCount : questionCount - 1);
       if (Array.isArray(saved.refs)) restored.refs = saved.refs.filter(ref =>
         ref && typeof ref.name === 'string' && typeof ref.text === 'string');
       if (Array.isArray(saved.resultWarnings)) restored.resultWarnings = saved.resultWarnings.map(String);
@@ -42,29 +48,26 @@ let job = null;
 let importing = false;
 let pendingSave;
 let originalRevision = 0;
+let recording = null;
+let dictationSession = null;
+let exporting = false;
 
 const app = document.querySelector('#app');
 app.innerHTML = `
   <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">F</span><span>flaggerism</span></div>
-      <p class="eyebrow">PRIVATE WRITING STUDIO</p>
-      <nav aria-label="Workspace navigation">
-        <a class="nav-item active" href="#workspace"><span aria-hidden="true">⌂</span>Workspace</a>
-        <a class="nav-item" href="#style-profile"><span aria-hidden="true">✦</span>Style profile</a>
-        <a class="nav-item" href="#similarity"><span aria-hidden="true">◌</span>Similarity report</a>
-        <a class="nav-item" href="#exports"><span aria-hidden="true">⇩</span>Exports</a>
-      </nav>
-      <div class="privacy-card"><span class="shield" aria-hidden="true">✓</span><div><strong>Browser workspace</strong><p>Drafts and references are saved in this browser when storage is available.</p></div></div>
-      <div class="profile"><div class="avatar" aria-hidden="true">F</div><div><strong>Writing workspace</strong><small id="save-status" role="status"></small></div></div>
-    </aside>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="#workspace"><img src="./icon.svg" alt="" width="36" height="36"><span>flaggerism</span></a>
+        <div class="header-status"><span class="local-pill">Local workspace</span><small id="save-status" role="status"></small></div>
+      </div>
+    </header>
     <main class="main" id="workspace">
       <header class="topbar">
         <div><p class="eyebrow">YOUR WORKSPACE</p><h1>Make your ideas sound like you.</h1></div>
         <button class="help" id="help" type="button" aria-expanded="false" aria-controls="guide">? <span>Quick guide</span></button>
       </header>
       <section class="guide card" id="guide" hidden>
-        <h2>Quick guide</h2><p>Import a document or paste your draft. Build a writing profile from your own samples, choose a direction, then process and review the result. Add references to compare text overlap before and after editing. Export the revised text when ready.</p>
+        <h2>Quick guide</h2><p>Import a document or paste your draft. Choose a direction. For My Style, answer the guided questions in your own words to build a profile, then process and review the result. Add references to compare text overlap before and after editing. Export the revised text when ready.</p>
       </section>
       <div class="hero-grid">
         <section class="upload-card card" aria-labelledby="document-heading">
@@ -75,45 +78,63 @@ app.innerHTML = `
             <small>Choose a document to extract its text</small><span class="browse">Browse files</span>
           </label>
           <ul id="import-warnings" class="warnings" hidden></ul>
-          <div class="or"><span></span>or<span></span></div><button class="paste" id="paste" type="button">＋ Paste text instead</button>
+          <div class="or"><span></span>or paste text<span></span></div>
+          <label class="field-label" for="paste-text">Your draft</label>
+          <textarea id="paste-text" rows="6" placeholder="Paste or type your draft here…"></textarea>
+          <div class="section-actions paste-actions"><span id="paste-count" class="hint"></span><button class="primary" id="paste" type="button">Use pasted text</button></div>
+          <p class="hint" id="draft-hint"></p><p class="status" id="import-status" role="status"></p>
         </section>
         <section class="style-card card" aria-labelledby="direction-heading">
           <div class="card-heading"><div><p class="eyebrow">STEP 2</p><h2 id="direction-heading">Choose a direction</h2></div></div>
           <fieldset class="mode-list"><legend class="sr-only">Rewrite mode</legend>
             ${modes.map(([name, description], index) => `<label class="mode"><input type="radio" name="mode" value="${name}" id="mode-${index}"><span><strong>${name}</strong><small>${description}</small></span></label>`).join('')}
           </fieldset>
-          <a class="profile-link" href="#style-profile">✦ Improve my style profile <span aria-hidden="true">→</span></a><p id="mode-hint" class="hint"></p>
+          <section class="inline-profile" id="style-profile" aria-labelledby="profile-heading">
+            <div class="profile-heading"><h3 id="profile-heading">My Style profile</h3><span id="profile-status" class="local-pill"></span></div>
+            <p id="mode-hint" class="hint"></p>
+            <div id="interview">
+              <div class="progress-row"><span id="interview-progress-label"></span><progress id="interview-progress" max="${questionCount}" value="0" aria-label="Style interview progress"></progress></div>
+              <label id="question" class="question" for="answer"></label>
+              <textarea id="answer" rows="4" placeholder="Answer naturally, in your own words…"></textarea>
+              <p class="hint dictation-hint">English dictation runs on this device. First use may download the speech model. Review the transcript before continuing.</p>
+              <div class="section-actions interview-actions">
+                <button class="ghost" id="mic" type="button" aria-pressed="false"><span class="mic-icon" aria-hidden="true"></span><span id="mic-label">Dictate</span></button>
+                <button class="ghost" id="cancel-mic" type="button" hidden>Cancel mic</button>
+                <button class="primary" id="next-answer" type="button">Next question →</button>
+              </div>
+            </div>
+            <div id="profile-ready" hidden>
+              <p class="hint">Your writing profile is ready to use.</p>
+              <details><summary>View profile</summary><div id="profile-details"></div></details>
+              <button class="ghost" id="clear-profile" type="button">Start a new interview</button>
+            </div>
+            <p id="mic-status" class="status" role="status"></p>
+            <p id="profile-message" class="status" role="status"></p>
+          </section>
         </section>
       </div>
       <section class="workspace card" aria-labelledby="compare-heading">
         <div class="workspace-head"><div><p class="eyebrow">STEP 3 · WORKSPACE</p><h2 id="compare-heading">Compare your result</h2></div>
           <div class="head-actions"><a href="#exports" class="ghost">Export ↓</a></div>
         </div>
+        <p class="hint compare-note">Compare the extracted or pasted source with the revised text. This view displays plain text without the original document layout.</p>
         <div class="compare">
-          <div class="pane"><div class="pane-head"><label for="original"><strong>Original</strong></label><span id="original-count"></span></div>
-            <textarea id="original" placeholder="Import a document or paste your original text here." spellcheck="true"></textarea>
+          <div class="pane"><div class="pane-head"><label for="original"><strong>Original text</strong></label><span id="original-count"></span></div>
+            <textarea id="original" readonly placeholder="The imported or pasted draft will appear here."></textarea>
           </div><div class="divider"></div>
           <div class="pane result"><div class="pane-head"><label for="output"><strong id="result-heading">Revised text</strong></label><span id="output-count"></span></div>
             <textarea id="output" readonly placeholder="Your revised text will appear here after processing."></textarea>
           </div>
         </div>
         <div class="workspace-foot">
-          <div class="model-field"><label for="model">Model</label><input id="model" type="text" placeholder="Auto-select installed model" autocomplete="off" /><small>Uses Ollama on 127.0.0.1:11434. Install and run the chosen model first.</small></div>
+          <div class="engine-info"><span class="engine-dot" aria-hidden="true"></span><div><strong>Local engine · Automatic</strong><small>Uses the local rewrite engine automatically.</small></div></div>
           <div class="head-actions"><button class="ghost" id="cancel" type="button" hidden>Cancel</button><button class="primary" id="process" type="button">Process document →</button></div>
         </div>
         <p id="status" class="status" role="status" aria-live="polite"></p><ul id="result-warnings" class="warnings" hidden></ul>
       </section>
-      <section class="card detail-card" id="style-profile" aria-labelledby="profile-heading">
-        <div class="card-heading"><div><p class="eyebrow">PERSONAL STYLE</p><h2 id="profile-heading">Style profile</h2></div><span id="profile-status" class="local-pill"></span></div>
-        <label for="sample">Your writing samples</label>
-        <p class="hint">Paste your own writing to create a profile for My Style.</p>
-        <textarea id="sample" rows="5" placeholder="Paste one or more writing samples..."></textarea>
-        <div class="section-actions"><button class="primary" id="build-profile" type="button">Build style profile</button><button class="ghost" id="clear-profile" type="button">Clear profile</button></div>
-        <p id="profile-message" class="status" role="status"></p><div id="profile-details"></div>
-      </section>
       <section class="card detail-card" id="similarity" aria-labelledby="similarity-heading">
         <div class="card-heading"><div><p class="eyebrow">REFERENCE COMPARISON</p><h2 id="similarity-heading">Similarity report</h2></div></div>
-        <p class="hint">Compare text overlap against the references you supply. These estimates cover only those references and do not determine plagiarism or authorship.</p>
+        <p class="hint">Compare text overlap against the references you supply. Estimates measure overlap with supplied references only. They cannot predict plagiarism or AI-detector scores, determine authorship, or guarantee detector outcomes.</p>
         <label class="reference-upload ghost">＋ Add reference files<input type="file" id="reference-input" multiple accept="${accepted}"></label>
         <p class="status" id="reference-status" role="status"></p><ul class="reference-list" id="reference-list"></ul>
         <div class="report-grid">
@@ -123,9 +144,14 @@ app.innerHTML = `
         <button class="ghost" id="refresh-report" type="button">Refresh reports</button>
       </section>
       <section class="card detail-card" id="exports" aria-labelledby="exports-heading">
-        <div class="card-heading"><div><p class="eyebrow">DOWNLOAD</p><h2 id="exports-heading">Exports</h2></div></div>
-        <p class="hint">Download a plain-text copy of your draft or revised text.</p>
-        <div class="section-actions"><button class="ghost" id="export-original" type="button">Download original (.txt)</button><button class="primary" id="export-output" type="button">Download revised (.txt)</button></div>
+        <div class="card-heading"><div><p class="eyebrow">DOWNLOAD</p><h2 id="exports-heading">Clean document export</h2></div></div>
+        <p class="hint">Download the extracted or revised text as a clean document in your preferred format. Exports use new document formatting.</p>
+        <div class="export-controls">
+          <div class="export-format"><label class="field-label" for="export-format">File format</label>
+            <select id="export-format"><option value="txt">TXT · Plain text</option><option value="docx">DOCX · Word document</option><option value="pdf">PDF · Portable document</option></select>
+          </div>
+          <div class="section-actions"><button class="ghost" id="export-original" type="button">Download original</button><button class="primary" id="export-output" type="button">Download revised</button></div>
+        </div>
         <p class="status" id="export-status" role="status"></p>
       </section>
       <p class="fineprint">Review all changes for accuracy, meaning, and proper citation. Flaggerism provides writing assistance and reference-based similarity estimates.</p>
@@ -134,7 +160,7 @@ app.innerHTML = `
 
 const $ = id => document.getElementById(id);
 const controls = {
-  original: $('original'), output: $('output'), model: $('model'), sample: $('sample'),
+  original: $('original'), output: $('output'), paste: $('paste-text'), answer: $('answer'),
   process: $('process'), cancel: $('cancel'), file: $('file-input'), refs: $('reference-input'),
 };
 
@@ -174,32 +200,23 @@ function sync() {
   $('result-heading').textContent = state.resultMode ? `Revised · ${state.resultMode}` : 'Revised text';
   const warningList = $('result-warnings');
   warningList.replaceChildren();
-  if (state.output && state.resultModel) {
-    const item = document.createElement('li');
-    item.textContent = `Result model: ${state.resultModel}`;
-    warningList.append(item);
-  }
   for (const warning of state.resultWarnings) {
     const item = document.createElement('li');
     item.textContent = warning;
     warningList.append(item);
   }
   warningList.hidden = !warningList.children.length;
-  controls.process.disabled = Boolean(job || importing || !state.original.trim());
+  controls.process.disabled = Boolean(job || importing || state.draft !== state.original || !state.original.trim() || (state.mode === 'My Style' && !state.profile));
   controls.process.textContent = job ? 'Processing…' : 'Process document →';
   controls.cancel.hidden = !job;
   controls.cancel.disabled = Boolean(job?.signal.aborted);
   controls.file.disabled = importing || Boolean(job);
-  controls.original.readOnly = Boolean(job || importing);
-  controls.model.disabled = Boolean(job);
-  $('paste').disabled = Boolean(job || importing);
-  $('export-original').disabled = !state.original.trim();
-  $('export-output').disabled = !state.output.trim();
-  $('build-profile').disabled = !state.sample.trim() || Boolean(job);
-  $('clear-profile').disabled = !state.profile || Boolean(job);
-  $('profile-status').textContent = state.profile ? 'Profile available' : 'No profile yet';
-  $('mode-hint').textContent = state.mode === 'My Style' && !state.profile
-    ? 'Without a profile, the engine uses general writing preferences.' : '';
+  controls.paste.disabled = Boolean(job || importing);
+  $('paste').disabled = Boolean(job || importing || !state.draft.trim() || state.draft === state.original);
+  $('paste-count').textContent = words(state.draft);
+  $('draft-hint').textContent = state.draft !== state.original ? 'Use pasted text to apply your edits to the comparison.' : '';
+  syncExports();
+  syncInterview();
   document.querySelectorAll('input[name="mode"]').forEach(input => {
     input.checked = input.value === state.mode;
     input.disabled = Boolean(job);
@@ -230,12 +247,22 @@ function invalidateOutput() {
 
 function setOriginal(text, name, warnings = []) {
   originalRevision++;
+  cancelDictation();
+  if (!state.profile && text !== state.original) {
+    state.answers = [];
+    state.answerDraft = '';
+    controls.answer.value = '';
+    status('profile-message', '');
+  }
   state.original = text;
+  state.draft = text;
+  controls.paste.value = text;
   state.name = name;
   state.warnings = warnings;
   controls.original.value = text;
   invalidateOutput();
   showWarnings();
+  renderProfile();
   sync();
   save();
   refreshReports();
@@ -244,15 +271,16 @@ function setOriginal(text, name, warnings = []) {
 async function importOriginal(file) {
   if (!file || importing || job) return;
   importing = true;
+  cancelDictation();
   sync();
-  status('status', `Importing ${file.name}…`);
+  status('import-status', `Importing ${file.name}…`);
   try {
     const result = await importDocument(file);
     if (typeof result.text !== 'string' || !result.text.trim()) throw new Error((result.warnings || []).join(' ') || 'No readable text was extracted.');
     setOriginal(result.text, result.name || file.name, (result.warnings || []).map(String));
-    status('status', `Imported ${state.name}. Review the extracted text before processing.`);
+    status('import-status', `Imported ${state.name}. Review the extracted text in the comparison below.`);
   } catch (error) {
-    status('status', `Import failed: ${error.message || error}`, true);
+    status('import-status', `Import failed: ${error.message || error}`, true);
   } finally {
     importing = false;
     controls.file.value = '';
@@ -272,27 +300,26 @@ dropzone.addEventListener('drop', event => {
   dropzone.classList.remove('dragging');
   importOriginal(event.dataTransfer.files[0]);
 });
-$('paste').addEventListener('click', () => controls.original.focus());
-controls.original.addEventListener('input', () => {
-  originalRevision++;
-  state.original = controls.original.value;
-  invalidateOutput();
+$('paste').addEventListener('click', () => {
+  if (job || importing || !state.draft.trim() || state.draft === state.original) return;
+  setOriginal(state.draft, 'Pasted draft');
+  status('import-status', 'Pasted draft loaded.');
+});
+controls.paste.addEventListener('input', () => {
+  state.draft = controls.paste.value;
+  if (dictationSession) cancelDictation();
   sync();
   scheduleSave();
-  scheduleReports();
 });
-controls.model.addEventListener('input', () => {
-  state.model = controls.model.value;
+controls.answer.addEventListener('input', () => {
+  state.answerDraft = controls.answer.value;
+  syncInterview();
   scheduleSave();
-});
-controls.sample.addEventListener('input', () => {
-  state.sample = controls.sample.value;
-  sync();
-  scheduleSave();
-  if (state.profile) status('profile-message', 'Samples changed. Build the profile again to apply them.');
 });
 document.querySelectorAll('input[name="mode"]').forEach(input => input.addEventListener('change', () => {
+  if (job) return;
   state.mode = input.value;
+  cancelDictation();
   sync();
   save();
 }));
@@ -322,34 +349,145 @@ function showData(container, data) {
   else container.append(list);
 }
 
+function syncInterview() {
+  const active = state.mode === 'My Style';
+  const ready = Boolean(state.profile);
+  const hasDraft = Boolean(state.original.trim());
+  const busy = Boolean(job || importing || state.draft !== state.original);
+  $('style-profile').hidden = !active;
+  $('profile-status').textContent = ready ? 'Ready' : 'Required';
+  $('mode-hint').textContent = ready ? 'Your saved profile will guide this revision.'
+    : state.draft !== state.original ? 'Apply your draft edits before answering the style questions.'
+    : hasDraft ? 'Answer three questions about your draft to unlock My Style.'
+    : 'Import or paste a draft to start your style interview.';
+  $('interview').hidden = ready || !hasDraft;
+  $('profile-ready').hidden = !ready;
+  $('clear-profile').disabled = busy;
+  $('next-answer').disabled = busy || Boolean(dictationSession) || !controls.answer.value.trim();
+  $('mic').disabled = busy || (Boolean(dictationSession) && !recording);
+  $('mic').setAttribute('aria-pressed', String(Boolean(recording)));
+  $('mic').classList.toggle('is-recording', Boolean(recording));
+  $('mic-label').textContent = recording ? 'Stop & transcribe' : 'Dictate';
+  $('cancel-mic').hidden = !dictationSession;
+  controls.answer.disabled = busy || Boolean(dictationSession);
+}
+
 function renderProfile() {
+  const index = Math.min(state.answers.length, questionCount - 1);
+  $('interview-progress').value = state.profile ? questionCount : state.answers.length;
+  $('interview-progress-label').textContent = `Question ${index + 1} of ${questionCount} · ${state.answers.length} answered`;
+  $('question').textContent = state.original.trim() && !state.profile ? interviewQuestion(state.original, index) : '';
+  $('next-answer').textContent = index === questionCount - 1 ? 'Build profile' : 'Next question →';
   const node = $('profile-details');
   if (state.profile) showData(node, state.profile);
   else node.replaceChildren();
 }
 
-$('build-profile').addEventListener('click', () => {
-  const sample = state.sample;
+$('next-answer').addEventListener('click', () => {
+  if (job || importing || state.draft !== state.original || dictationSession || state.profile || state.mode !== 'My Style' || !state.original.trim()) return;
+  const answer = controls.answer.value.trim();
+  if (!answer) return;
+  const answers = [...state.answers, answer];
   try {
-    const profile = profileStyle(sample);
-    if (!profile || typeof profile !== 'object') throw new Error('No profile was returned.');
-    if (sample !== state.sample) return;
-    state.profile = profile;
+    if (answers.length >= questionCount) {
+      const sample = answers.join('\n\n');
+      const profile = profileStyle(sample);
+      if (!profile?.wordCount) throw new Error('Please provide answers in your own words.');
+      state.sample = sample;
+      state.profile = profile;
+      status('profile-message', 'Style profile built from your answers.');
+    }
+    state.answers = answers;
+    state.answerDraft = '';
+    controls.answer.value = '';
+    status('mic-status', '');
     renderProfile();
     sync();
     save();
-    status('profile-message', 'Style profile built from your samples.');
+    if (!state.profile) controls.answer.focus();
   } catch (error) {
     status('profile-message', `Profile failed: ${error.message || error}`, true);
   }
 });
+
 $('clear-profile').addEventListener('click', () => {
+  if (job || importing) return;
+  cancelDictation();
   state.profile = null;
+  state.sample = '';
+  state.answers = [];
+  state.answerDraft = '';
+  controls.answer.value = '';
   renderProfile();
   sync();
   save();
-  status('profile-message', 'Profile cleared.');
+  status('profile-message', 'Previous profile cleared.');
 });
+
+function cancelDictation() {
+  const session = dictationSession;
+  recording = null;
+  dictationSession = null;
+  session?.abort();
+  status('mic-status', '');
+}
+
+$('cancel-mic').addEventListener('click', () => {
+  cancelDictation();
+  syncInterview();
+});
+
+$('mic').addEventListener('click', async () => {
+  if (recording) {
+    const active = recording;
+    const token = dictationSession;
+    recording = null;
+    status('mic-status', 'Transcribing…');
+    syncInterview();
+    try {
+      const transcript = (await active.stop()).trim();
+      if (dictationSession !== token) return;
+      if (transcript) {
+        state.answerDraft = [controls.answer.value.trim(), transcript].filter(Boolean).join(' ');
+        controls.answer.value = state.answerDraft;
+        save();
+      }
+      status('mic-status', transcript ? 'Transcript added. Edit it before continuing.' : 'No speech was transcribed.');
+    } catch (error) {
+      if (dictationSession === token) status('mic-status', `Dictation failed: ${error.message || error}`, true);
+    } finally {
+      if (dictationSession === token) {
+        dictationSession = null;
+        syncInterview();
+      }
+    }
+    return;
+  }
+  if (dictationSession || job || importing || state.draft !== state.original || state.profile || state.mode !== 'My Style' || !state.original.trim()) return;
+  const token = new AbortController();
+  dictationSession = token;
+  status('mic-status', 'Starting microphone…');
+  syncInterview();
+  try {
+    const active = await startDictation({ signal: token.signal, onStatus(message) {
+      if (dictationSession === token) status('mic-status', String(message));
+    } });
+    if (dictationSession !== token) {
+      active.cancel();
+      return;
+    }
+    recording = active;
+    status('mic-status', 'Recording. Stop when you finish speaking.');
+  } catch (error) {
+    if (dictationSession === token) {
+      dictationSession = null;
+      status('mic-status', `Microphone unavailable: ${error.message || error}`, true);
+    }
+  } finally {
+    syncInterview();
+  }
+});
+window.addEventListener('pagehide', cancelDictation);
 
 function showReferences() {
   const list = $('reference-list');
@@ -441,18 +579,8 @@ function renderReport(node, report) {
   }
 }
 
-let reportTimer;
 let reportRevision = 0;
-function scheduleReports() {
-  clearTimeout(reportTimer);
-  reportRevision++;
-  $('before-report').textContent = 'Updating…';
-  $('after-report').textContent = 'Process a document to compare the revised text.';
-  reportTimer = setTimeout(refreshReports, 350);
-}
-
 async function refreshReports() {
-  clearTimeout(reportTimer);
   const revision = ++reportRevision;
   const refs = [...state.refs];
   await Promise.all([
@@ -475,18 +603,17 @@ async function refreshReports() {
 $('refresh-report').addEventListener('click', refreshReports);
 
 controls.process.addEventListener('click', async () => {
-  if (job || importing || !state.original.trim()) return;
+  if (job || importing || state.draft !== state.original || !state.original.trim() || (state.mode === 'My Style' && !state.profile)) return;
   const controller = new AbortController();
   const revision = originalRevision;
   const text = state.original;
   const mode = state.mode;
-  const model = state.model.trim();
   job = controller;
   sync();
   status('status', 'Processing document…');
   try {
     const result = await rewriteDocument(text, {
-      mode, profile: state.profile, model: model || undefined,
+      mode, profile: state.profile,
       signal: controller.signal,
       onProgress(progress) {
         if (job !== controller || controller.signal.aborted) return;
@@ -505,7 +632,7 @@ controls.process.addEventListener('click', async () => {
     if (typeof output !== 'string' || !output.trim()) throw new Error('The rewrite engine returned no text.');
     state.output = output;
     state.resultMode = mode;
-    state.resultModel = result?.model || model || '';
+    state.resultModel = result?.model || '';
     state.resultWarnings = Array.isArray(result?.warnings) ? result.warnings.map(warning => warning?.message || String(warning)) : [];
     controls.output.value = output;
     save();
@@ -525,19 +652,46 @@ controls.cancel.addEventListener('click', () => {
   sync();
 });
 
-function exportText(text, suffix) {
-  if (!text.trim()) return;
-  const base = (state.name || 'document').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '_');
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${base}-${suffix}.txt`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  status('export-status', 'Text download requested.');
+function syncExports() {
+  $('export-format').disabled = exporting;
+  $('export-original').disabled = exporting || !state.original.trim();
+  $('export-output').disabled = exporting || !state.output.trim();
 }
+
+async function exportText(text, suffix) {
+  if (exporting || !text.trim()) return;
+  const format = state.exportFormat;
+  const base = (state.name || 'document').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '_');
+  exporting = true;
+  syncExports();
+  status('export-status', `Preparing ${suffix} ${format.toUpperCase()}…`);
+  let url;
+  try {
+    const { blob, extension } = await createExport(text, format);
+    url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${base || 'document'}-${suffix}.${extension.replace(/^\./, '')}`;
+    document.body.append(link);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+    }
+    status('export-status', `${format.toUpperCase()} download requested.`);
+  } catch (error) {
+    status('export-status', `Export failed: ${error.message || error}`, true);
+  } finally {
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+    exporting = false;
+    syncExports();
+  }
+}
+
+$('export-format').addEventListener('change', event => {
+  state.exportFormat = event.target.value;
+  save();
+});
 $('export-original').addEventListener('click', () => exportText(state.original, 'original'));
 $('export-output').addEventListener('click', () => exportText(state.output, 'revised'));
 $('help').addEventListener('click', () => {
@@ -545,14 +699,11 @@ $('help').addEventListener('click', () => {
   guide.hidden = !guide.hidden;
   $('help').setAttribute('aria-expanded', String(!guide.hidden));
 });
-document.querySelectorAll('.nav-item').forEach(link => link.addEventListener('click', () => {
-  document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item === link));
-}));
-
 controls.original.value = state.original;
 controls.output.value = state.output;
-controls.model.value = state.model;
-controls.sample.value = state.sample;
+controls.paste.value = state.draft;
+controls.answer.value = state.answerDraft;
+$('export-format').value = state.exportFormat;
 $('save-status').textContent = storageAvailable ? 'Browser storage' : 'Browser storage unavailable';
 sync();
 showWarnings();

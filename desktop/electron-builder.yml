@@ -7,9 +7,18 @@ directories:
 files:
   - dist/**/*
   - desktop/main.cjs
+  - desktop/icon.png
   - package.json
+icon: desktop/icon.png
 asar: true
+# Renderer dependencies are bundled by Vite; the main process uses pure JS.
+npmRebuild: false
 artifactName: Flaggerism-${version}-${os}-${arch}.${ext}
+publish:
+  provider: github
+  owner: virahitvin8
+  repo: flaggerism
+  releaseType: prerelease
 win:
   target: nsis
 mac:
@@ -20,6 +29,9 @@ mac:
   identity: '-'
   hardenedRuntime: false
   notarize: false
+  publish: null
+  extendInfo:
+    NSMicrophoneUsageDescription: Flaggerism uses your microphone to record interview answers and transcribe them locally.
 linux:
   target: AppImage
   category: Office

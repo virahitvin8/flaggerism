@@ -8,22 +8,20 @@ The project is a single monorepo containing document handling, style analysis, r
 
 Use Node.js 22 or later. Run `npm ci`, then `npm run dev`. Open the local URL printed by the dev server. Run `npm run build` for the production web package.
 
-For AI-assisted revision, install Ollama on the same computer, download a model (for example `ollama pull llama3.2`), and start Ollama. The app uses a local model endpoint. Model downloads and inference require device resources. Native mobile and hosted web AI availability depends on access to a compatible local runtime.
+AI inference uses the integrated Transformers.js runtime on the device. The app automatically selects the model; the first AI use downloads public model weights and caches them where the platform permits it. No API key or separate AI server is required. Model downloads and inference require available memory, storage and a compatible WebAssembly runtime. If local AI is unavailable, the editor offers limited local proofreading and identifies that output accurately.
 
-When using the hosted web app or desktop wrapper, Ollama may require the corresponding application origin in its `OLLAMA_ORIGINS` environment setting. For this GitHub deployment, allow `https://virahitvin8.github.io`; for Electron, allow `app://flaggerism`. Restart Ollama after changing the setting. Keep Ollama bound to the local loopback address (`127.0.0.1`) and include only origins you deliberately trust. The mobile runtime does not currently ship with a bundled language model.
+The style profile interview offers guided questions based on the imported draft. With microphone permission, local speech recognition transcribes recordings into editable answers. It may require a first-use model download; microphone recordings stay on the device during processing.
+
+Model dependencies: [SmolLM2 135M Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) (Apache-2.0, [ONNX conversion](https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX-GQA)) and [Whisper tiny.en](https://huggingface.co/onnx-community/whisper-tiny.en) (Apache-2.0). Model revisions are pinned in the application source.
 
 Document extraction supports TXT, Markdown, DOCX, PDF, PPTX and XLSX. Original document visual layouts are not preserved by text extraction, and scanned PDFs require OCR. Similarity checks compare against provided references only. They cannot predict external checker results.
 
 ## Product shape
 
-1. Create an account and a private workspace.
-2. Add two or three writing samples to build a style profile.
-3. Optionally add a voice sample for tone signals; voice is not treated as academic writing style.
-4. Import `.txt`, `.md`, `.docx`, or a PDF for extraction.
-5. Process the document in chunks while preserving structure and provenance.
-6. Generate three versions: **My Style**, **Default Humanized**, and **AI Rephrase**.
-7. Compare the original and outputs side by side.
-8. Run an estimated similarity analysis and export the selected result.
+1. Import a document or paste your draft in Step 1.
+2. Choose My Style, Academic Clarity or Alternative Rephrase in Step 2. My Style requires a completed interview.
+3. Process and compare extracted original text and revised text in Step 3.
+4. Add reference documents for transparent similarity analysis and export the selected result as TXT, DOCX or PDF.
 
 ## Current boundary
 

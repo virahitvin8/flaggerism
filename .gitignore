@@ -12,3 +12,5 @@ android/
 ios/
 Untitled 1.odt
 src-tauri/
+__pycache__/
+*.pyc

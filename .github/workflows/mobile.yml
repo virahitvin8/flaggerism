@@ -19,11 +19,14 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - run: npm run check
       - run: npm run build
+      - name: Install icon conversion tool
+        run: command -v convert || (sudo apt-get update && sudo apt-get install -y imagemagick)
       - name: Create and sync native project
         run: |
           if [ ! -d android ]; then npx --no-install cap add android; fi
           npx --no-install cap sync android
           node .github/scripts/android-version.mjs
+          python3 .github/workflows/prepare-native.py android
       - name: Assemble debug APK
         working-directory: android
         run: bash ./gradlew --no-daemon assembleDebug
@@ -38,7 +41,7 @@ jobs:
           path: release/mobile/*.apk
           if-no-files-found: error
   ios:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-project
@@ -50,6 +53,7 @@ jobs:
         run: |
           if [ ! -d ios ]; then npx --no-install cap add ios; fi
           npx --no-install cap sync ios
+          python3 .github/workflows/prepare-native.py ios
       - name: Build unsigned iOS application
         run: |
           version=$(node -p "require('./package.json').version")
