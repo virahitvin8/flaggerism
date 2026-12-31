@@ -1,0 +1,33 @@
+name: Publish validated preview
+on:
+  workflow_run:
+    workflows: ['Release']
+    types: [completed]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Publish only a complete versioned preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          version=${TAG#v}
+          gh release view "$TAG" --json isDraft,assets > release.json
+          jq -e '.isDraft' release.json >/dev/null || exit 0
+          jq -r '.assets[] | select(.size > 0) | .name' release.json > assets.txt
+          for asset in "Flaggerism-$version-win-x64.exe" "Flaggerism-$version-mac-x64.dmg" \
+            "Flaggerism-$version-mac-x64.zip" "Flaggerism-$version-mac-arm64.dmg" \
+            "Flaggerism-$version-mac-arm64.zip" "Flaggerism-$version-android-debug.apk" \
+            "Flaggerism-$version-ios-unsigned.zip" "Flaggerism-$version-web.zip" latest.yml latest-linux.yml; do
+            grep -Fxq "$asset" assets.txt || { echo "Missing $asset" >&2; exit 1; }
+          done
+          grep -E "^Flaggerism-${version//./\\.}-linux-[A-Za-z0-9_]+\.AppImage$" assets.txt >/dev/null
+          gh release edit "$TAG" --draft=false --prerelease
