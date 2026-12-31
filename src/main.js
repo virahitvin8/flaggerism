@@ -2,7 +2,9 @@ import './styles.css';
 import { importDocument } from './documents.js';
 import { profileStyle, similarityReport, rewriteDocument } from './engine.js';
 import { interviewQuestion, startDictation } from './interview.js';
-import { createExport } from './exports.js';
+import { createExport, shareNativeExport } from './exports.js';
+import { reviewReferences } from './reference-review.js';
+import { lookupDoi } from './citation-lookup.js';
 
 const storageKey = 'flaggerism.workspace.v1';
 const modes = [
@@ -127,7 +129,7 @@ app.innerHTML = `
           </div>
         </div>
         <div class="workspace-foot">
-          <div class="engine-info"><span class="engine-dot" aria-hidden="true"></span><div><strong>Local engine · Automatic</strong><small>Uses the local rewrite engine automatically.</small></div></div>
+          <div class="engine-info"><span class="engine-dot" aria-hidden="true"></span><div><strong>Local AI · Automatic</strong><small>First use downloads model files. No separate app or API key required.</small></div></div>
           <div class="head-actions"><button class="ghost" id="cancel" type="button" hidden>Cancel</button><button class="primary" id="process" type="button">Process document →</button></div>
         </div>
         <p id="status" class="status" role="status" aria-live="polite"></p><ul id="result-warnings" class="warnings" hidden></ul>
@@ -142,6 +144,7 @@ app.innerHTML = `
           <div class="report"><h3>After · Revised</h3><div id="after-report"></div></div>
         </div>
         <button class="ghost" id="refresh-report" type="button">Refresh reports</button>
+        <details class="reference-review"><summary>Source evidence and citation review</summary><p class="hint">Explore related passages in your uploaded sources and check citation markers. Review each match before drawing conclusions.</p><div id="reference-review"></div></details>
       </section>
       <section class="card detail-card" id="exports" aria-labelledby="exports-heading">
         <div class="card-heading"><div><p class="eyebrow">DOWNLOAD</p><h2 id="exports-heading">Clean document export</h2></div></div>
@@ -599,6 +602,55 @@ async function refreshReports() {
       if (revision === reportRevision) node.textContent = `Comparison failed: ${error.message || error}`;
     }
   }));
+  if (revision !== reportRevision) return;
+  renderReferenceReview();
+}
+
+function renderReferenceReview() {
+  const node = $('reference-review');
+  node.replaceChildren();
+  const text = state.output || state.original;
+  if (!text.trim()) { node.textContent = 'Import a document to review its citations.'; return; }
+  try {
+    const result = reviewReferences(text, state.refs);
+    for (const note of result.notes || []) {
+      const p = document.createElement('p'); p.className = 'hint'; p.textContent = note; node.append(p);
+    }
+    const citations = document.createElement('p');
+    citations.textContent = `${result.citations.length} citation or link markers found in ${state.output ? 'the revision' : 'the draft'}.`;
+    node.append(citations);
+    const list = document.createElement('ul');
+    for (const citation of result.citations.slice(0, 40)) {
+      const item = document.createElement('li'); item.textContent = `${citation.type}: ${citation.value}`;
+      if (String(citation.type).toLowerCase() === 'doi') {
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost';
+        button.textContent = 'Check DOI'; button.title = 'Send only this public DOI to Crossref';
+        const answer = document.createElement('p'); answer.className = 'hint'; answer.setAttribute('role', 'status');
+        button.addEventListener('click', async () => {
+          button.disabled = true; answer.textContent = 'Looking up public DOI metadata…';
+          try {
+            const meta = await lookupDoi(citation.value);
+            answer.textContent = meta.found ? `${meta.title}${meta.year ? ` (${meta.year})` : ''}. Compare with your reference.` : 'No Crossref record found. Verify this citation with its publisher.';
+          } catch (error) { answer.textContent = `Lookup unavailable: ${error.message || error}`; }
+          finally { button.disabled = false; }
+        });
+        item.append(' ', button, answer);
+      }
+      list.append(item);
+    }
+    node.append(list);
+    if (result.matches.length > 60) {
+      const note = document.createElement('p'); note.className = 'hint';
+      note.textContent = `Showing 60 of ${result.matches.length} related source excerpts.`; node.append(note);
+    }
+    for (const match of result.matches.slice(0, 60)) {
+      const item = document.createElement('details');
+      const summary = document.createElement('summary'); summary.textContent = `Related source: ${match.source}`;
+      const passage = document.createElement('p'); passage.textContent = match.passage;
+      const excerpt = document.createElement('blockquote'); excerpt.textContent = match.excerpt;
+      item.append(summary, passage, excerpt); node.append(item);
+    }
+  } catch (error) { node.textContent = `Reference review unavailable: ${error.message || error}`; }
 }
 $('refresh-report').addEventListener('click', refreshReports);
 
@@ -637,7 +689,9 @@ controls.process.addEventListener('click', async () => {
     controls.output.value = output;
     save();
     refreshReports();
-    status('status', output === text ? 'Processing complete. The text is unchanged. Review the result and any warnings.' : 'Rewrite complete. Review the result before exporting.');
+    status('status', output === text ? 'Processing complete. The text is unchanged. Review the result and any warnings.'
+      : result?.provider === 'Local proofreading' ? 'Local proofreading complete. Review the result and any warnings.'
+      : 'AI revision complete. Review the result before exporting.');
   } catch (error) {
     if (controller.signal.aborted) status('status', 'Processing cancelled.');
     else status('status', `Rewrite failed: ${error.message || error}${state.output ? ' The previous revised text remains available.' : ''}`, true);
@@ -668,10 +722,15 @@ async function exportText(text, suffix) {
   let url;
   try {
     const { blob, extension } = await createExport(text, format);
+    const filename = `${base || 'document'}-${suffix}.${extension.replace(/^\./, '')}`;
+    if (await shareNativeExport(blob, filename)) {
+      status('export-status', `${format.toUpperCase()} ready in the device share sheet.`);
+      return;
+    }
     url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${base || 'document'}-${suffix}.${extension.replace(/^\./, '')}`;
+    link.download = filename;
     document.body.append(link);
     try {
       link.click();

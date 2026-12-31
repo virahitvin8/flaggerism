@@ -12,7 +12,7 @@ AI inference uses the integrated Transformers.js runtime on the device. The app 
 
 The style profile interview offers guided questions based on the imported draft. With microphone permission, local speech recognition transcribes recordings into editable answers. It may require a first-use model download; microphone recordings stay on the device during processing.
 
-Model dependencies: [SmolLM2 135M Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) (Apache-2.0, [ONNX conversion](https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX-GQA)) and [Whisper tiny.en](https://huggingface.co/onnx-community/whisper-tiny.en) (Apache-2.0). Model revisions are pinned in the application source.
+Model dependencies: [FLAN-T5 Small](https://huggingface.co/Xenova/flan-t5-small) and [Whisper tiny.en](https://huggingface.co/onnx-community/whisper-tiny.en), both Apache-2.0. Model revisions are pinned in the application source.
 
 Document extraction supports TXT, Markdown, DOCX, PDF, PPTX and XLSX. Original document visual layouts are not preserved by text extraction, and scanned PDFs require OCR. Similarity checks compare against provided references only. They cannot predict external checker results.
 

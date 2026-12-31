@@ -3,6 +3,7 @@ import { importDocument } from '../src/documents.js';
 import { profileStyle, similarityReport, rewriteDocument } from '../src/engine.js';
 import { interviewQuestion } from '../src/interview.js';
 import { createExport } from '../src/exports.js';
+import { reviewReferences } from '../src/reference-review.js';
 
 const draft = 'A student writes a clear report for class.';
 const imported = await importDocument(new File([draft], 'draft.txt'));
@@ -20,6 +21,9 @@ assert.equal(unsupported.text, '');
 assert.ok(unsupported.warnings.length);
 assert.match(interviewQuestion('Photosynthesis explains photosynthesis in plants.', 0), /photosynthesis/i);
 assert.notEqual(interviewQuestion(draft, 0), interviewQuestion(draft, 1));
+const review = reviewReferences('Plant growth needs light [1]. DOI 10.1038/nphys1170.', [{ name: 'Plants', text: 'Plant growth is influenced by light.' }]);
+assert.equal(review.matches[0].source, 'Plants');
+assert.ok(review.citations.some(citation => citation.type === 'doi' && citation.value === '10.1038/nphys1170'));
 assert.equal(await (await createExport(draft, 'txt')).blob.text(), draft);
 const word = await createExport(draft, 'docx');
 assert.equal(word.extension, 'docx');

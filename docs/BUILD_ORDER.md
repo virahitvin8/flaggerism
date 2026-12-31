@@ -3,13 +3,13 @@
 ## Phase 0 — Contracts and shell
 
 - Define the normalized document AST, style profile, rewrite job, rewrite result, and similarity report.
-- Create a minimal API with workspace, upload, job status, and result endpoints.
+- Keep file import, processing and job state in the local application runtime.
 - Build the PWA shell with a document inbox and comparison screen.
 - Add repository-level `AGENTS.md` files and CI checks before feature work spreads.
 
 ## Phase 1 — Personal style
 
-- Accept two or three written samples.
+- Accept a guided three-question interview with typed or locally transcribed answers.
 - Extract measurable features: sentence length, vocabulary range, punctuation, formality, first-person preference, hedging, and recurring phrases.
 - Store a versioned profile with confidence and source references.
 - Allow the profile to improve when the owner approves additional samples.
@@ -23,8 +23,8 @@
 
 ## Phase 3 — Rewriting
 
-- Implement model adapters for a local Ollama endpoint and a user-supplied API key.
-- Generate My Style, Default Humanized, and AI Rephrase outputs from the same source chunks.
+- Integrate the local Transformers.js runtime, cache pinned model weights and provide a conservative proofreading fallback.
+- Generate My Style, Academic Clarity, and Alternative Rephrase outputs from the same source chunks.
 - Preserve citations, code, numbers, headings, and explicit protected spans.
 - Record source-to-output provenance and allow per-chunk regeneration.
 
@@ -32,7 +32,7 @@
 
 - Add local duplicate detection and optional public-source matching.
 - Report matched passages and method details; never present the result as a universal plagiarism percentage.
-- Export clean DOCX and plain text first. Add PDF and presentation export only after layout tests exist.
+- Export clean DOCX, PDF and plain text. Original-format layout preservation and presentation export remain follow-up work.
 
 ## Definition of done for every feature
 

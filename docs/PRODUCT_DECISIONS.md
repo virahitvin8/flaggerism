@@ -7,8 +7,8 @@ Flaggerism helps a writer improve and personalize their own drafts. It does not 
 ## Three styles
 
 - **My Style:** follows the approved written style profile.
-- **Default Humanized:** clear, natural, neutral prose without personal mimicry.
-- **AI Rephrase:** a deliberate alternative phrasing for comparison, not a claim of human authorship.
+- **Academic Clarity:** clear, precise prose appropriate for reports and academic writing.
+- **Alternative Rephrase:** a deliberate alternative phrasing for comparison.
 
 ## Evidence and confidence
 
@@ -16,4 +16,4 @@ Every output keeps its source document, source chunk, model/provider, prompt ver
 
 ## Privacy baseline
 
-Documents and style profiles are private by default. Provider choice is visible before processing. API keys are user-owned secrets, encrypted at rest, never returned to the client after storage, and never written to application logs.
+Documents and style profiles remain in the local workspace. Model weights are downloaded automatically, while the model runtime processes text and voice on the device. No provider account or API key is required.

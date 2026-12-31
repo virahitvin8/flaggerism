@@ -10,6 +10,8 @@
     "build": "node node_modules/vite/bin/vite.js build --base ./",
     "preview": "node node_modules/vite/bin/vite.js preview",
     "check": "node scripts/check.mjs",
+    "evaluate": "node scripts/evaluate.mjs",
+    "check:browser": "node scripts/browser-check.mjs",
     "desktop": "npm run build && electron .",
     "package:desktop": "npm run build && electron-builder --config desktop/electron-builder.yml --publish never",
     "mobile:sync": "npm run build && cap sync"
@@ -19,15 +21,21 @@
     "@capacitor/core": "^7.0.0",
     "@capacitor/android": "^7.0.0",
     "@capacitor/ios": "^7.0.0",
+    "@capacitor/filesystem": "7.1.9",
+    "@capacitor/share": "7.0.4",
     "mammoth": "^1.11.0",
     "pdfjs-dist": "^4.10.38",
     "jszip": "^3.10.1",
-    "xlsx": "^0.18.5"
+    "xlsx": "file:vendor/xlsx-0.20.3.tgz"
+  },
+  "overrides": {
+    "electron-updater": { "semver": "7.8.6" }
   },
   "devDependencies": {
     "@huggingface/transformers": "3.8.1",
     "docx": "9.23.0",
     "jspdf": "4.2.1",
+    "playwright-core": "1.66.1",
     "vite": "^6.0.0",
     "@capacitor/cli": "^7.0.0",
     "electron": "^36.0.0",

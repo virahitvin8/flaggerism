@@ -53,6 +53,27 @@ def prepare_ios():
     with plist.open('wb') as stream:
         plistlib.dump(info, stream, sort_keys=False)
 
+    privacy = app / 'PrivacyInfo.xcprivacy'
+    with privacy.open('wb') as stream:
+        plistlib.dump({
+            'NSPrivacyTracking': False,
+            'NSPrivacyCollectedDataTypes': [],
+            'NSPrivacyAccessedAPITypes': [{
+                'NSPrivacyAccessedAPIType': 'NSPrivacyAccessedAPICategoryFileTimestamp',
+                'NSPrivacyAccessedAPITypeReasons': ['C617.1'],
+            }],
+        }, stream)
+    subprocess.run(['ruby', '-rxcodeproj', '-e', '''
+project = Xcodeproj::Project.open(ARGV[0])
+group = project.main_group.find_subpath('App', false)
+abort 'App source group missing' unless group
+ref = group.files.find { |file| file.path == 'PrivacyInfo.xcprivacy' } || group.new_file('PrivacyInfo.xcprivacy')
+target = project.targets.find { |item| item.name == 'App' }
+abort 'App target missing' unless target
+target.resources_build_phase.add_file_reference(ref, true)
+project.save
+''', str(ROOT / 'ios/App/App.xcodeproj')], check=True)
+
     icons = app / 'Assets.xcassets/AppIcon.appiconset'
     contents = json.loads((icons / 'Contents.json').read_text())
     for item in contents['images']:

@@ -41,3 +41,22 @@ export async function createExport(text, format = 'txt') {
   }
   throw new Error(`Unsupported export format: ${format}`);
 }
+
+/** Native mobile WebViews hand generated files to the operating system. */
+export async function shareNativeExport(blob, filename) {
+  const { Capacitor } = await import('@capacitor/core');
+  if (!Capacitor.isNativePlatform()) return false;
+  const [{ Filesystem, Directory }, { Share }] = await Promise.all([
+    import('@capacitor/filesystem'), import('@capacitor/share'),
+  ]);
+  const data = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',', 2)[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  const path = `exports/${crypto.randomUUID()}/${filename}`;
+  const file = await Filesystem.writeFile({ path, data, directory: Directory.Cache, recursive: true });
+  await Share.share({ title: filename, files: [file.uri] });
+  return true;
+}

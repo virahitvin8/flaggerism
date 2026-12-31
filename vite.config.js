@@ -1,13 +1,17 @@
 import { defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 export default defineConfig({
   base: './',
   plugins: [{
     name: 'flaggerism-offline',
     generateBundle(_options, bundle) {
-      const files = ['./', './index.html', './icon.svg', './manifest.webmanifest', ...Object.keys(bundle).map(name => `./${name}`)];
+      const files = ['./', './index.html', './icon.svg', './icon-192.png', './icon-512.png', './manifest.webmanifest', ...Object.keys(bundle).map(name => `./${name}`)];
       const hash = createHash('sha256');
+      for (const file of ['icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']) {
+        hash.update(readFileSync(new URL(`./public/${file}`, import.meta.url)));
+      }
       for (const [name, item] of Object.entries(bundle)) {
         hash.update(name);
         hash.update(item.type === 'chunk' ? item.code : item.source);

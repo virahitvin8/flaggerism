@@ -1,4 +1,4 @@
-export const MODEL_ID = 'onnx-community/SmolLM2-135M-Instruct-ONNX-GQA';
+export const MODEL_ID = 'Xenova/flan-t5-small';
 let modelPromise;
 let progressListener;
 let queue = Promise.resolve();
@@ -19,8 +19,8 @@ async function loadModel(onProgress) {
         mjs: new URL(mjs.default, document.baseURI).href,
       };
       let lastStatus = '';
-      const generate = await pipeline('text-generation', MODEL_ID, {
-        device: 'wasm', dtype: 'q4', revision: '4622e1d79184ea906d69dc88fca479db019fa32a',
+      const generate = await pipeline('text2text-generation', MODEL_ID, {
+        device: 'wasm', dtype: 'q8', revision: '311454e83bc784267fd7eef5940ee854144abbec',
         progress_callback(event) {
           if (event.status === 'progress' && Number.isFinite(event.progress)) {
             const status = `Downloading local writing model · ${Math.round(event.progress)}%`;
@@ -59,12 +59,9 @@ export function generateRevision(system, passage, { signal, onProgress } = {}) {
     signal?.addEventListener('abort', interrupt, { once: true });
     try {
       onProgress?.('Editing passage on this device…');
-      const result = await generate([
-        { role: 'system', content: system },
-        { role: 'user', content: `Edit this passage. Return only the edited passage.\n${passage}` },
-      ], {
+      const result = await generate(`${system}\nText: ${passage}\nEdited text:`, {
         max_new_tokens: Math.min(384, Math.max(48, Math.ceil(passage.length / 2.6))),
-        do_sample: false, return_full_text: false, stopping_criteria: [criteria],
+        do_sample: false, num_beams: 2, stopping_criteria: [criteria],
       });
       signal?.throwIfAborted();
       const output = result[0]?.generated_text;

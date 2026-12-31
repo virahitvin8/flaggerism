@@ -238,18 +238,10 @@ function restoreProtected(candidate, protection) {
 
 function styleInstructions(profile) {
   if (!profile || !profile.wordCount) return 'Use clear, natural prose appropriate to the draft.';
-  // Only the descriptive profile features are used. Sample-derived phrases are
-  // reported locally and are not required or inserted into the draft.
-  const features = {
-    averageSentenceLength: profile.averageSentenceLength,
-    vocabularyRange: profile.vocabularyRange,
-    punctuationPer100Words: profile.punctuationPer100Words,
-    firstPersonPer100Words: profile.firstPersonPer100Words,
-    hedgingPer100Words: profile.hedgingPer100Words,
-    contractionsPer100Words: profile.contractionsPer100Words,
-    confidence: profile.confidence,
-  };
-  return `Use these descriptive preferences where compatible with the draft's meaning and certainty: ${JSON.stringify(features)}`;
+  const length = profile.averageSentenceLength < 15 ? 'Prefer concise sentences.'
+    : profile.averageSentenceLength > 24 ? 'Use connected sentences when appropriate.' : 'Prefer moderate sentence length.';
+  const contractions = profile.contractionsPer100Words < 2 ? 'Use formal, uncontracted wording.' : 'Keep phrasing natural and professional.';
+  return `${length} ${contractions} Keep the original point of view and level of certainty.`;
 }
 
 function proofread(source) {
@@ -278,12 +270,16 @@ function faithfulCandidate(source, candidate) {
 
 async function revisePassage(source, { mode, profile, signal, onProgress }) {
   const system = [
-    'You are an English copy editor. Edit the author’s own writing.', MODES[mode],
-    'Keep facts, meaning, citations, uncertainty, and technical terms. Do not add claims.',
-    'Copy all citations and numerical values exactly. Output one edited passage only.',
+    `Rewrite this text in clear English. ${MODES[mode]}`,
+    'Preserve its meaning, all citations and numerical values. Return only the edited text.',
     mode === 'My Style' ? styleInstructions(profile) : '',
   ].filter(Boolean).join('\n');
-  const candidate = await generateRevision(system, source, { signal, onProgress });
+  const generated = await generateRevision(system, source, { signal, onProgress });
+  // Some small instruction models introduce their answer with a short label.
+  // Remove only an explicit revision marker and validate the remaining text.
+  const marker = /(?:here(?:'s| is) (?:a |the )?(?:revised|edited|corrected) (?:version|passage|text)|(?:revised|edited|corrected) (?:version|passage|text)):\s*/i;
+  const match = generated.match(marker);
+  const candidate = (match && match.index < 220 ? generated.slice(match.index + match[0].length) : generated).trim();
   if (!candidate || /[\r\n]/.test(candidate)) return null;
   const protectedSpans = text => [...text.matchAll(PROTECTED)].map(match => match[0]);
   if (JSON.stringify(protectedSpans(source)) !== JSON.stringify(protectedSpans(candidate))) return null;
