@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "electron-updater": "6.8.11",
-    "@capacitor/core": "^7.0.0",
+    "@capacitor/core": "^9.2.1",
     "@capacitor/android": "^7.0.0",
     "@capacitor/ios": "^7.0.0",
     "@capacitor/filesystem": "7.1.9",
