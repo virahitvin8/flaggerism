@@ -24,7 +24,7 @@
     "@capacitor/filesystem": "7.1.9",
     "@capacitor/share": "7.0.4",
     "mammoth": "^1.11.0",
-    "pdfjs-dist": "^4.10.38",
+    "pdfjs-dist": "^6.5.438",
     "jszip": "^3.10.1",
     "xlsx": "file:vendor/xlsx-0.20.3.tgz"
   },
