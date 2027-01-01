@@ -41,7 +41,8 @@ jobs:
           test -n "$app"
           expected=${{ matrix.arch }}
           if [ "$expected" = x64 ]; then expected=x86_64; fi
-          lipo -verify_arch "$expected" "$app"
+          lipo "$app" -archs
+          lipo "$app" -verify_arch "$expected"
       - name: Verify update metadata
         if: matrix.platform != 'mac'
         shell: bash
