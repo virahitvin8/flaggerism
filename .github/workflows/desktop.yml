@@ -52,7 +52,7 @@ jobs:
           else
             test -s release/desktop/latest-linux.yml
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
           path: |
